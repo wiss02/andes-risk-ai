@@ -107,3 +107,11 @@ A future proposal for Google Antigravity must disclose the actual research affil
 
 MIT — see [LICENSE](LICENSE). External datasets remain subject to their own terms and attribution requirements.
 
+
+### Data integrity update
+
+CSV ingestion and evaluation reject repeated date/site identifiers. Temporal holdout chooses the nearest whole-date boundary and reports requested vs actual training fraction so records from one date never cross the split. This strengthens reproducibility only; results remain experimental, not operational hazard estimates.
+
+## Maintenance
+
+See [CONTRIBUTING.md](CONTRIBUTING.md), [SECURITY.md](SECURITY.md) and [CHANGELOG.md](CHANGELOG.md).
