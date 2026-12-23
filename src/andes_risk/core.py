@@ -71,6 +71,7 @@ def make_synthetic_csv(path: str | Path, n: int = 240, seed: int = 42) -> Path:
 
 def load_observations(path: str | Path) -> list[Observation]:
     observations: list[Observation] = []
+    seen = set()
     with Path(path).open("r", encoding="utf-8-sig", newline="") as file:
         reader = csv.DictReader(file)
         if not reader.fieldnames or not set(COLUMNS).issubset(reader.fieldnames):
@@ -87,6 +88,9 @@ def load_observations(path: str | Path) -> list[Observation]:
                     raise ValueError("Non-finite measurements")
                 if vals[0] < 0 or vals[1] < vals[0] or not (0 <= vals[2] <= 90):
                     raise ValueError("Invalid rainfall or slope values")
+                if (day, site) in seen:
+                    raise ValueError("Duplicate date/site observation")
+                seen.add((day, site))
                 observations.append(Observation(day, site, *vals, label))
             except (ValueError, TypeError, KeyError, AttributeError) as exc:
                 raise ValueError(f"Invalid CSV row {number}: {exc}") from exc
@@ -131,10 +135,15 @@ def evaluate(observations: list[Observation], train_fraction: float = 0.75) -> d
     if len(observations) < 40:
         raise ValueError("At least 40 observations are required")
     ordered = sorted(observations, key=lambda r: (r.day, r.site_id))
-    cut = int(len(ordered) * train_fraction)
+    keys = {(r.day, r.site_id) for r in ordered}
+    if len(keys) != len(ordered):
+        raise ValueError("Duplicate date/site observation")
+    desired = len(ordered) * train_fraction
+    boundaries = [i for i in range(1, len(ordered)) if ordered[i - 1].day < ordered[i].day]
+    if not boundaries:
+        raise ValueError("At least two distinct observation dates are required")
+    cut = min(boundaries, key=lambda i: (abs(i - desired), i))
     train, test = ordered[:cut], ordered[cut:]
-    if train[-1].day >= test[0].day:
-        raise ValueError("Train/test share a date; choose observations with a clean temporal boundary")
     model = fit_logistic(train)
     probabilities = [model.probability(r.features) for r in test]
     predicted = [int(p >= 0.5) for p in probabilities]
@@ -149,6 +158,8 @@ def evaluate(observations: list[Observation], train_fraction: float = 0.75) -> d
         "research_only": True,
         "warning": "NOT an operational landslide prediction or emergency warning system",
         "features": list(FEATURES),
+        "requested_train_fraction": train_fraction,
+        "actual_train_fraction": len(train) / len(ordered),
         "train_count": len(train),
         "test_count": len(test),
         "train_end_date": train[-1].day.isoformat(),
